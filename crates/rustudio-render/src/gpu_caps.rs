@@ -423,7 +423,17 @@ pub fn adapter_rank(info: &wgpu::AdapterInfo, force_fallback: bool) -> u32 {
         wgpu::DeviceType::Other => 3,
         wgpu::DeviceType::Cpu => 4,
     };
-    let api = if info.backend == wgpu::Backend::Gl { 1 } else { 0 };
+    // PowerVR Vulkan drivers on Android reset the GPU (device lost) on 3D templates; prefer GLES.
+    let powervr_vulkan = cfg!(target_os = "android")
+        && info.backend == wgpu::Backend::Vulkan
+        && info.name.contains("PowerVR");
+    let api = if powervr_vulkan {
+        2
+    } else if info.backend == wgpu::Backend::Gl {
+        1
+    } else {
+        0
+    };
     let soft = if cpu != force_fallback { 1 } else { 0 };
     soft * 100 + api * 10 + device
 }
@@ -612,6 +622,15 @@ mod tests {
         assert!(adapter_rank(&gl, false) < adapter_rank(&warp, false));
         assert!(adapter_rank(&dx, false) < adapter_rank(&gl, false));
         assert!(adapter_rank(&warp, true) < adapter_rank(&gl, true));
+    }
+
+    #[cfg(target_os = "android")]
+    #[test]
+    fn android_powervr_prefers_gl_over_vulkan() {
+        use wgpu::{Backend as B, DeviceType as D};
+        let gl = info("PowerVR B-Series BXM-8-256", B::Gl, D::IntegratedGpu);
+        let vk = info("PowerVR B-Series BXM-8-256", B::Vulkan, D::IntegratedGpu);
+        assert!(adapter_rank(&gl, false) < adapter_rank(&vk, false));
     }
 
     #[test]
