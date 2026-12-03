@@ -293,8 +293,8 @@ pub fn wgpu_options_with(
             setup.instance_descriptor.flags = egui_wgpu::wgpu::InstanceFlags::empty().with_env();
             #[cfg(target_os = "android")]
             {
-                setup.instance_descriptor.backends =
-                    egui_wgpu::wgpu::Backends::VULKAN | egui_wgpu::wgpu::Backends::GL;
+                // Use GLES only on PowerVR/Android so Vulkan doesn't conflict on ANativeWindow.
+                setup.instance_descriptor.backends = egui_wgpu::wgpu::Backends::GL;
             }
             let descriptor = setup.device_descriptor.clone();
             // A real GPU before a software one, a native API before
