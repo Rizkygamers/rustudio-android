@@ -485,7 +485,13 @@ pub fn shader_for(device: &wgpu::Device, src: &str) -> String {
 
 /// [`shader_for`]'s OpenGL rewrite.
 pub fn gl_shader(src: &str) -> String {
-    depth_as_float(src).replace(", low_material_sampler,", ", studs_sampler,")
+    // OpenGL ES rejects `invariant` on fragment inputs (naga emits it on gl_FragCoord)
+    // and lacks `textureQueryLevels` (`Features::TEXTURE_LEVELS`); 8u matches ENV_PREFILTER_SIZE=128.
+    depth_as_float(src)
+        .replace(", low_material_sampler,", ", studs_sampler,")
+        .replace("@invariant ", "")
+        .replace("textureNumLevels(sky_tex)", "8u")
+        .replace("textureNumLevels(indoor_tex)", "8u")
 }
 
 /// Rewrite WGSL's depth textures as float textures: `texture_depth_2d` ->
@@ -627,6 +633,14 @@ mod tests {
         let asked = required_limits(&big);
         assert_eq!(asked.max_sampled_textures_per_shader_stage, 24);
         assert_eq!(asked.max_texture_dimension_2d, 8192);
+    }
+
+    #[test]
+    fn gl_shader_strips_invariant_and_texture_levels() {
+        let out = gl_shader("@invariant @builtin(position) pos: vec4<f32>, let a = textureNumLevels(sky_tex); let b = textureNumLevels(indoor_tex);");
+        assert!(!out.contains("@invariant"));
+        assert!(!out.contains("textureNumLevels"));
+        assert!(out.contains("8u"));
     }
 
     #[test]
